@@ -14,6 +14,7 @@ class FlightProvider(AggregatorFlightProvider):
     """
 
     endpoint = "https://api.adsb.lol/v2/lat/{lat}/lon/{lon}/dist/{radius}"
+    callsign_endpoint = "https://api.adsb.lol/v2/callsign/{callsign}"
     name = "adsb.lol"
 
     def __init__(self, settings: dict | None = None):

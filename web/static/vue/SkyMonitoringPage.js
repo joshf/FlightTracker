@@ -1,5 +1,5 @@
 /**
- * Sky Monitoring page - location, airport display, airline info,
+ * Sky Monitoring page - location, tracked flight, airport display, airline info,
  * plane details, and satellite tracking.
  */
 
@@ -129,6 +129,30 @@ export default defineComponent({
         </tbody>
       </table>
       <input type="hidden" name="flight_body_types" :value="store.config.flight_body_types" />
+    </div>
+
+    <!-- ====== Track a Flight ====== -->
+    <div id="group-tracked-flight" class="card mb-3 p-3">
+      <p class="section-heading"><i class="bi bi-airplane me-2"></i>Track a Flight</p>
+
+      <label class="form-label small" for="tracked_flight">Flight to track</label>
+      <input type="text" maxlength="12" class="form-control form-control-sm"
+             name="tracked_flight" id="tracked_flight"
+             :value="store.config.tracked_flight"
+             @input="store.config.tracked_flight = $event.target.value.toUpperCase()"
+             placeholder="e.g. BA117" autocomplete="off"
+             style="text-transform:uppercase;max-width:160px" />
+      <div class="form-text text-muted small mt-1">
+        Follow one flight anywhere in the world. While it's in the air it takes over the
+        display; before take-off and after landing, overhead flights are shown as normal.
+        Leave blank to disable.
+      </div>
+      <div class="form-text text-muted small mt-1">
+        Accepts a flight number (BA117), callsign (BAW117) or registration (G-XWBF).
+        FlightRadar24 gives the best results, as many airlines transmit a callsign that
+        differs from the flight number. OpenSky can't search for a flight, and tar1090 only
+        finds aircraft within range of your receiver.
+      </div>
     </div>
 
     <!-- ====== Airport Display ====== -->

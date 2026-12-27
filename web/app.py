@@ -799,6 +799,8 @@ def parse_settings_form(form, cfg) -> dict:
         # mask-token semantics for sensitive fields)
         "providers": _parse_provider_settings(form, cfg),
         "max_flight_lookup": max(1, int_val(form.get("max_flight_lookup"), 5)),
+        # One specific flight to follow worldwide (blank = off)
+        "tracked_flight": str_val(form.get("tracked_flight")).strip().upper()[:12],
         # Max minutes to keep a sighted flight in the rotation (0 = no
         # timeout; decimals allowed, 0.5 = 30 seconds); clamped here and
         # in Config

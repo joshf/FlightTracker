@@ -13,6 +13,7 @@ class FlightProvider(AggregatorFlightProvider):
     """
 
     endpoint = "https://opendata.adsb.fi/api/v2/lat/{lat}/lon/{lon}/dist/{radius}"
+    callsign_endpoint = "https://opendata.adsb.fi/api/v2/callsign/{callsign}"
     name = "adsb.fi"
 
 

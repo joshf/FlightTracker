@@ -27,6 +27,11 @@ from threading import Event, Lock, Thread
 
 logger = logging.getLogger(__name__)
 
+# Tracked flight: seconds between searches while it is not in the air, and
+# how long its last known position survives a gap in coverage.
+TRACKED_RETRY_S = 60
+TRACKED_HOLD_S = 180
+
 
 def _iata_callsign(observation) -> str:
     """Display callsign honouring the configured IATA/ICAO format.
@@ -66,6 +71,11 @@ class Overhead:
         # Backs the max-flight-track timeout; deliberately not persisted -
         # tracking history restarting on reboot is fine.
         self._track_first_seen: dict[str, float] = {}
+        # Tracked-flight state: last observation, when it was seen, and when
+        # the next look-up is due.
+        self._tracked_observation = None
+        self._tracked_seen_at = 0.0
+        self._tracked_next_at = 0.0
 
     # ------------------------------------------------------------------
     # Scene contract (threaded fetch)
@@ -118,6 +128,14 @@ class Overhead:
         data = []
 
         try:
+            tracked = self._find_tracked(cfg, flights)
+            if tracked is not None:
+                # The tracked flight has the display to itself, exempt from
+                # the zone, altitude, body and timeout filters.
+                data = [self._to_flight(tracked, enrichment, home=cfg.location_home)]
+                self._store(data)
+                return
+
             query = FlightQuery(
                 zone=cfg.zone_home,
                 home=cfg.location_home,
@@ -170,15 +188,62 @@ class Overhead:
         else:
             data = self._apply_body_filter(data, cfg)
             data = self._apply_track_timeout(data, cfg)
-            with self.lock:
-                self.data_store = data
-                self.new_data_store = True
-                self.error_store = None
-                self.last_updated = time.time()
-            logger.debug("Fetch complete - %d flight(s) tracked", len(data))
+            self._store(data)
 
         finally:
             self._finish_cycle(cache)
+
+    def _store(self, data: list) -> None:
+        """Publish a successful fetch to the scene."""
+        with self.lock:
+            self.data_store = data
+            self.new_data_store = True
+            self.error_store = None
+            self.last_updated = time.time()
+        logger.debug("Fetch complete - %d flight(s) tracked", len(data))
+
+    def _find_tracked(self, cfg, flights):
+        """The user's tracked flight if it is airborne, else None.
+
+        Look-ups are paced by the provider that answered rather than by the
+        display poll, which a local receiver can drive several times a
+        second.
+        """
+        from utilities.lookups.target import parse_target
+
+        target = parse_target(cfg.tracked_flight)
+        if target is None:
+            return None
+
+        now = time.time()
+        if now < self._tracked_next_at:
+            return self._tracked_observation
+
+        outcome = flights.find_flight(target)
+        if outcome.ok:
+            if self._tracked_observation is None:
+                logger.info(
+                    "Tracked flight %s found via %s",
+                    cfg.tracked_flight,
+                    outcome.source_name,
+                )
+            self._record_fetch(outcome)
+            self._tracked_observation = outcome.observations[0]
+            self._tracked_seen_at = now
+            self._tracked_next_at = now + flights.provider_interval(outcome.provider_id)
+            return self._tracked_observation
+
+        self._tracked_next_at = now + TRACKED_RETRY_S
+        if self._tracked_observation is not None:
+            if now - self._tracked_seen_at < TRACKED_HOLD_S:
+                return self._tracked_observation
+            logger.info("Tracked flight %s lost", cfg.tracked_flight)
+            self._tracked_observation = None
+
+        # The overhead fetch follows immediately, usually to the same host;
+        # the community feeds allow one request per second.
+        time.sleep(1.1)
+        return None
 
     def _to_flight(self, observation, enrichment, home=None):
         """Enrich one live observation into a display Flight.

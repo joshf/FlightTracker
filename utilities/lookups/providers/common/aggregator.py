@@ -134,6 +134,24 @@ def zone_radius_nm(zone: dict) -> float | None:
     return min(250.0, max(10.0, round(radius_nm * 1.25, 1)))
 
 
+def find_in_records(records, target) -> LookupResult:
+    """The airborne, positioned record matching *target*, if there is one."""
+    for record in records:
+        alt = record.get("alt_baro")
+        if alt is None:
+            alt = record.get("altitude")
+        if (
+            record.get("lat") is None
+            or record.get("lon") is None
+            # Ground traffic reports the string "ground".
+            or not isinstance(alt, (int, float))
+        ):
+            continue
+        if target.matches(callsign=record.get("flight"), registration=record.get("r")):
+            return LookupResult.found([observation_from_record(record)])
+    return LookupResult.not_found("flight not in the feed")
+
+
 class AggregatorFlightProvider:
     """Base adapter for remote aggregators speaking the readsb dialect.
 
@@ -145,6 +163,9 @@ class AggregatorFlightProvider:
     """
 
     endpoint = ""
+    # Single-aircraft look-up by callsign ({callsign} slot), used when the
+    # user tracks one specific flight.  Blank = not supported.
+    callsign_endpoint = ""
     timeout_seconds = 10
     envelope_keys = ("aircraft", "ac")
 
@@ -176,6 +197,26 @@ class AggregatorFlightProvider:
             if records:
                 return records
         return []
+
+    def find(self, target):
+        """Look for one specific airborne flight, wherever it is."""
+        if not self.callsign_endpoint:
+            return LookupResult.not_found("no callsign look-up")
+
+        url = self.callsign_endpoint.format(callsign=target.callsign)
+        try:
+            response = self._session.get(url, timeout=self.timeout_seconds)
+            if response.status_code == 404:
+                return LookupResult.not_found("flight not in the feed")
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as e:
+            logger.warning("%s flight look-up failed: %s", self.name, e)
+            return LookupResult.unavailable(f"aggregator unreachable: {e}")
+
+        # FlyItalyADSB answers with the bare aircraft record.
+        records = [payload] if payload.get("hex") else self._records(payload)
+        return find_in_records(records, target)
 
     def fetch(self, query):
         from utilities.overhead_utilities import (

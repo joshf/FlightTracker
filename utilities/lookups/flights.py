@@ -134,6 +134,50 @@ def fetch_flights(query) -> FlightFetchOutcome:
     return outcome
 
 
+def find_flight(target) -> FlightFetchOutcome:
+    """Look for one specific flight (a ``FlightTarget``) across providers.
+
+    Unlike :func:`fetch_flights` a miss falls through to the next provider:
+    a local receiver not hearing the flight says nothing about FR24.
+    Providers without a ``find`` method (OpenSky has no callsign filter)
+    are skipped.  Failures don't quarantine - a refused look-up must not
+    take the provider away from the normal overhead fetch.
+
+    ``ok`` is True only when the flight was found.  Never raises.
+    """
+    outcome = FlightFetchOutcome(ok=False)
+
+    for pid, adapter in _chain():
+        find = getattr(adapter, "find", None)
+        if find is None or QUARANTINE.is_quarantined(pid) or not ratelimit.gate(pid):
+            continue
+
+        usage.record("flights", pid, "api_call")
+        try:
+            result = find(target)
+        except Exception as e:  # defensive: adapters shouldn't raise
+            logger.warning("Flight provider %s crashed: %s", pid, e)
+            outcome.errors.append(f"{pid}: {e}")
+            continue
+
+        if result.is_found and result.value:
+            observations = list(result.value)
+            usage.record("flights", pid, "aircraft", n=len(observations))
+            for observation in observations:
+                observation.source = pid
+            spec = provider_spec(pid)
+            return FlightFetchOutcome(
+                ok=True,
+                observations=observations,
+                provider_id=pid,
+                source_name=spec.name if spec else pid,
+            )
+        if result.is_unavailable:
+            outcome.errors.append(f"{pid}: {result.reason}")
+
+    return outcome
+
+
 def top_flight_provider() -> tuple[str | None, str | None]:
     """``(provider_id, display_name)`` of the top enabled flight provider."""
     chain = _chain()
@@ -155,7 +199,12 @@ def refresh_interval() -> int:
     chain = _chain()
     if not chain:
         return DEFAULT_REFRESH_INTERVAL
-    pid, spec = chain[0][0], provider_spec(chain[0][0])
+    return provider_interval(chain[0][0])
+
+
+def provider_interval(pid: str) -> int:
+    """Configured poll interval (seconds) for one provider; never raises."""
+    spec = provider_spec(pid)
     try:
         from setup.configuration import Config
 

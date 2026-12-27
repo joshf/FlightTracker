@@ -32,6 +32,38 @@ class FlightProvider:
     def _client(self):
         return get_client()
 
+    def find(self, target) -> LookupResult:
+        """Look for one specific airborne flight, wherever it is.
+
+        The feed has no callsign filter, so this asks for the airline's
+        whole live fleet and picks the flight out.  Matching on the flight
+        number as well as the callsign matters: many airlines transmit an
+        unrelated callsign (BA84 flies as BAW88C).
+        """
+        client = get_client()
+        try:
+            client.clear_cookies()
+            if target.airline_icao:
+                flights = client.get_flights_matching(airline=target.airline_icao)
+            else:
+                flights = client.get_flights_matching(registration=target.registration)
+        except Exception as e:  # broad for the same reason as fetch()
+            logger.warning("FR24 flight look-up failed: %s", e)
+            return LookupResult.unavailable(f"FR24 feed unavailable: {e}")
+
+        for flight in flights:
+            if not target.matches(
+                callsign=flight.callsign,
+                flight_number=getattr(flight, "number", ""),
+                registration=getattr(flight, "registration", ""),
+            ):
+                continue
+            try:
+                return LookupResult.found([_to_observation(flight)])
+            except (AttributeError, TypeError, ValueError):
+                logger.debug("FR24: skipping malformed flight entry")
+        return LookupResult.not_found("flight not in the feed")
+
     def fetch(self, query: FlightQuery) -> LookupResult:
         """Return observations for flights inside *query* (by distance).
 

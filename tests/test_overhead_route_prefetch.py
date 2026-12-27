@@ -31,6 +31,7 @@ def wired(monkeypatch):
         flight_max_altitude=15000.0,
         max_flight_lookup=5,
         max_flight_track_minutes=0,
+        tracked_flight="",
         flight_body_types="",
         callsign_format="icao",
         flight_location_mode="simple",

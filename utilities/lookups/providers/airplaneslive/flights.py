@@ -16,6 +16,7 @@ class FlightProvider(AggregatorFlightProvider):
     """
 
     endpoint = "https://api.airplanes.live/v2/point/{lat}/{lon}/{radius}"
+    callsign_endpoint = "https://api.airplanes.live/v2/callsign/{callsign}"
     name = "airplanes.live"
 
 

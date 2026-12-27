@@ -181,6 +181,7 @@ DEFAULT_MAX_FLIGHT_LOOKUP = 5  # how many nearby flights to track at once
 # (aircraft circling overhead would otherwise never leave the screen).
 # 0 disables the timeout.  Measured from first sighting; a return visit
 # after leaving the monitored zone restarts the clock.
+DEFAULT_TRACKED_FLIGHT = ""  # flight number, callsign or registration
 DEFAULT_MAX_FLIGHT_TRACK_MINUTES = 0
 # Lookup cache durations - how long route/aircraft lookups are reused
 # before providers are asked again.  Routes churn fast (turnarounds, GA
@@ -371,6 +372,7 @@ DEFAULTS: dict[str, Any] = {
     "cache_aircraft_days": DEFAULT_CACHE_AIRCRAFT_DAYS,
     "max_flight_lookup": DEFAULT_MAX_FLIGHT_LOOKUP,
     "max_flight_track_minutes": DEFAULT_MAX_FLIGHT_TRACK_MINUTES,
+    "tracked_flight": DEFAULT_TRACKED_FLIGHT,
     "callsign_format": DEFAULT_CALLSIGN_FORMAT,
     "info_bar_mode": DEFAULT_INFO_BAR_MODE,
     "callsign_space": DEFAULT_CALLSIGN_SPACE,
@@ -1659,6 +1661,12 @@ class Config:
             0,
             1440,
         )
+
+    @property
+    def tracked_flight(self) -> str:
+        """One specific flight to follow anywhere in the world; '' = off."""
+        value = self.data_store.get("tracked_flight") or DEFAULT_TRACKED_FLIGHT
+        return str(value).strip().upper()[:12]
 
     def _clamped_int(self, key: str, default: int, lo: int, hi: int) -> int:
         try:

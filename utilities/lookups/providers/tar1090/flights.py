@@ -8,7 +8,10 @@ import requests
 from requests.exceptions import RequestException
 
 from utilities.aircraft_types import provider_allows
-from utilities.lookups.providers.common.aggregator import observation_from_record
+from utilities.lookups.providers.common.aggregator import (
+    find_in_records,
+    observation_from_record,
+)
 from utilities.lookups.results import FlightObservation, FlightQuery, LookupResult
 from utilities.overhead_utilities import (
     ground_distance_from_home,
@@ -38,6 +41,21 @@ class FlightProvider:
         self._settings = settings or {}
         self.url = (self._settings.get("url") or "").strip()
         self._session = requests.Session()
+
+    def find(self, target) -> LookupResult:
+        """Look for one specific flight among everything the receiver hears."""
+        if not self.url:
+            return LookupResult.unavailable("tar1090 URL not configured")
+
+        try:
+            response = self._session.get(self.url, timeout=TAR1090_TIMEOUT)
+            response.raise_for_status()
+            aircraft_list = response.json().get("aircraft", [])
+        except (RequestException, ValueError) as e:
+            logger.warning("tar1090 flight look-up failed: %s", e)
+            return LookupResult.unavailable(f"tar1090 unreachable: {e}")
+
+        return find_in_records(aircraft_list, target)
 
     def fetch(self, query: FlightQuery) -> LookupResult:
         """Return observations for aircraft in *query* seen by the receiver."""

@@ -23,6 +23,7 @@ class FlightProvider(AggregatorFlightProvider):
     """Live aircraft from the FlyItalyADSB volunteer receiver network."""
 
     endpoint = "https://api.flyitalyadsb.com/v2/lat/{lat}/lon/{lon}/dist/{radius}"
+    callsign_endpoint = "https://api.flyitalyadsb.com/v2/callsign/{callsign}"
     # The endpoint takes kilometres; the shared adapter computes the
     # zone radius in nautical miles (the free plan allows up to 500 km,
     # above the 250 NM our zone maths caps at).

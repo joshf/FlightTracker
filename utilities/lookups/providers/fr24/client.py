@@ -130,6 +130,11 @@ class FR24Client:
         """Fetch the live feed for a bounds dict.  Raises on failure."""
         return self.api.get_flights(bounds=bounds)
 
+    def get_flights_matching(self, airline=None, registration=None) -> list:
+        """Fetch the worldwide live feed for one airline (ICAO code) or
+        registration.  Raises on failure."""
+        return self.api.get_flights(airline=airline, registration=registration)
+
     def get_zone_bounds(self, zone: dict):
         return self.api.get_bounds(zone)
 

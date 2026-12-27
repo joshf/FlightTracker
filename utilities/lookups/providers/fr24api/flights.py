@@ -83,6 +83,39 @@ class FlightProvider:
         self._settings = settings or {}
         self._api_key = api_key(self._settings)
 
+    def find(self, target) -> LookupResult:
+        """Look for one specific airborne flight, wherever it is."""
+        if not self._api_key:
+            return LookupResult.unavailable("FR24 API token not configured")
+
+        from utilities.lookups.providers.fr24api.client import get
+
+        # Billed per returned record, so ask for exactly one.
+        params = {"limit": 1}
+        if target.registration:
+            params["registrations"] = target.registration
+        elif target.flight_number:
+            params["flights"] = target.flight_number
+        else:
+            params["callsigns"] = target.callsign
+
+        try:
+            resp = get("/api/live/flight-positions/full", self._api_key, params)
+        except Exception as e:  # requests raises its own transport types
+            if is_transport_error(e):
+                logger.warning("FR24 API flight look-up failed: %s", e)
+                return LookupResult.unavailable(f"FR24 API unreachable: {e}")
+            raise
+
+        if resp.status_code != 200:
+            return LookupResult.unavailable(api_unavailable(resp))
+
+        for record in data_of(resp):
+            obs = _to_observation(record)
+            if obs is not None and obs.altitude_ft > 0:
+                return LookupResult.found([obs])
+        return LookupResult.not_found("flight not in the feed")
+
     def fetch(self, query: FlightQuery) -> LookupResult:
         if not self._api_key:
             return LookupResult.unavailable("FR24 API token not configured")
