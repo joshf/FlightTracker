@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 # how long its last known position survives a gap in coverage.
 TRACKED_RETRY_S = 60
 TRACKED_HOLD_S = 180
+# Seconds between refreshes of its departure/arrival times.
+TRACKED_TIMES_S = 300
 
 
 def _iata_callsign(observation) -> str:
@@ -76,6 +78,11 @@ class Overhead:
         self._tracked_observation = None
         self._tracked_seen_at = 0.0
         self._tracked_next_at = 0.0
+        # Its flight number as reported by a feed, and its known operations
+        # (list of FlightTimes).
+        self._tracked_number = ""
+        self._tracked_rows = []
+        self._tracked_times_at = 0.0
 
     # ------------------------------------------------------------------
     # Scene contract (threaded fetch)
@@ -129,11 +136,13 @@ class Overhead:
 
         try:
             tracked = self._find_tracked(cfg, flights)
+            times = self._tracked_times(cfg, tracked)
             if tracked is not None:
                 # The tracked flight has the display to itself, exempt from
                 # the zone, altitude, body and timeout filters.
-                data = [self._to_flight(tracked, enrichment, home=cfg.location_home)]
-                self._store(data)
+                flight = self._to_flight(tracked, enrichment, home=cfg.location_home)
+                self._apply_times(flight, times, cfg)
+                self._store([flight])
                 return
 
             query = FlightQuery(
@@ -188,6 +197,12 @@ class Overhead:
         else:
             data = self._apply_body_filter(data, cfg)
             data = self._apply_track_timeout(data, cfg)
+            if times is not None:
+                # Not in a live feed, but leaving soon or just landed: it
+                # leads the rotation without taking over the display.
+                flight = self._to_flight(times.observation, enrichment)
+                self._apply_times(flight, times, cfg)
+                data = [flight, *(f for f in data if f != flight)]
             self._store(data)
 
         finally:
@@ -227,6 +242,8 @@ class Overhead:
                     cfg.tracked_flight,
                     outcome.source_name,
                 )
+                # Any times held are from before departure.
+                self._tracked_times_at = 0.0
             self._record_fetch(outcome)
             self._tracked_observation = outcome.observations[0]
             self._tracked_seen_at = now
@@ -244,6 +261,48 @@ class Overhead:
         # the community feeds allow one request per second.
         time.sleep(1.1)
         return None
+
+    def _tracked_times(self, cfg, tracked):
+        """Times of the tracked flight's current operation, or None.
+
+        *tracked* is its live observation, None while it isn't in a feed.
+        """
+        from utilities.lookups import schedule
+        from utilities.lookups.target import parse_target
+
+        target = parse_target(cfg.tracked_flight)
+        if target is None:
+            return None
+
+        if tracked is not None and tracked.flight_number:
+            # Outranks the parsed one: callsign BAW88C is flight BA84.
+            self._tracked_number = tracked.flight_number
+
+        now = time.time()
+        if now >= self._tracked_times_at:
+            self._tracked_times_at = now + TRACKED_TIMES_S
+            rows = schedule.fetch_times(
+                cfg,
+                flight_number=self._tracked_number or target.flight_number,
+                registration=target.registration,
+            )
+            if rows is not None:
+                self._tracked_rows = rows
+
+        times = schedule.select_times(
+            self._tracked_rows, now, airborne=tracked is not None
+        )
+        if times is not None and not times.observation.callsign:
+            # The list only carries a callsign once the flight is active.
+            times.observation.callsign = target.callsign
+        return times
+
+    @staticmethod
+    def _apply_times(flight, times, cfg) -> None:
+        if times is not None:
+            fields = times.display_fields(time.time(), cfg.clock_24hr)
+            for name, value in fields.items():
+                setattr(flight, name, value)
 
     def _to_flight(self, observation, enrichment, home=None):
         """Enrich one live observation into a display Flight.

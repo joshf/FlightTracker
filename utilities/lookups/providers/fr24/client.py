@@ -76,6 +76,11 @@ def bubble_radius_for(speed_mps: float) -> int:
     )
 
 
+# Every known operation of one flight, past and upcoming.  Not wrapped by
+# the FlightRadar24API library.
+FLIGHT_LIST_URL = "https://api.flightradar24.com/common/v1/flight/list.json"
+
+
 class FR24Client:
     """Thin, shared wrapper around the FlightRadar24API library."""
 
@@ -134,6 +139,29 @@ class FR24Client:
         """Fetch the worldwide live feed for one airline (ICAO code) or
         registration.  Raises on failure."""
         return self.api.get_flights(airline=airline, registration=registration)
+
+    def flight_list(self, flight_number: str = "", registration: str = "") -> list:
+        """Scheduled, live and recent operations of a flight number or
+        aircraft.  Raises on failure."""
+        try:
+            from FlightRadar24.core import Core
+        except ImportError:
+            from FlightRadarAPI.core import Core
+
+        # The library keeps its browser-impersonating HTTP client private.
+        http = self.api._FlightRadar24API__client
+        response = http.request(
+            FLIGHT_LIST_URL,
+            params={
+                "query": registration or flight_number,
+                "fetchBy": "reg" if registration else "flight",
+                "page": 1,
+                "limit": 50,
+            },
+            headers=Core.json_headers,
+            timeout=self.timeout,
+        )
+        return response.get_json_content()["result"]["response"].get("data") or []
 
     def get_zone_bounds(self, zone: dict):
         return self.api.get_bounds(zone)

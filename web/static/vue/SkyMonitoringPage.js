@@ -144,8 +144,15 @@ export default defineComponent({
              style="text-transform:uppercase;max-width:160px" />
       <div class="form-text text-muted small mt-1">
         Follow one flight anywhere in the world. While it's in the air it takes over the
-        display; before take-off and after landing, overhead flights are shown as normal.
-        Leave blank to disable.
+        display. From 3 hours before departure until 30 minutes after landing it's shown
+        alongside overhead flights. Leave blank to disable.
+      </div>
+      <div class="form-text text-muted small mt-1">
+        Departure and arrival times, time remaining and delays scroll in the plane info row,
+        in each airport's local time. They come from FlightRadar24, which must be enabled as
+        a data source. Custom templates can use <code>{flight_times}</code>,
+        <code>{etd}</code>, <code>{eta}</code>, <code>{time_left}</code> and
+        <code>{delay}</code>.
       </div>
       <div class="form-text text-muted small mt-1">
         Accepts a flight number (BA117), callsign (BAW117) or registration (G-XWBF).

@@ -182,6 +182,7 @@ def wired(monkeypatch):
         callsign_format="icao",
         flight_location_mode="simple",
         flight_radius=20.0,
+        clock_24hr=True,
     )
     monkeypatch.setattr(configuration.Config, "instance", classmethod(lambda c: config))
 
@@ -207,6 +208,8 @@ def wired(monkeypatch):
     monkeypatch.setattr(
         "utilities.lookups.enrichment.enrich", mock.Mock(return_value=RouteInfo())
     )
+    state.times = mock.Mock(return_value=None)
+    monkeypatch.setattr("utilities.lookups.schedule.fetch_times", state.times)
     state.overhead = Overhead()
 
     def poll():

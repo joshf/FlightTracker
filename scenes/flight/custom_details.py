@@ -91,6 +91,13 @@ TEXT_FIELDS: frozenset[str] = frozenset(
         "origin_country",
         "destination_country",
         "squawk",
+        # Tracked flight only - empty for overhead aircraft.
+        "etd",
+        "eta",
+        "time_left",
+        "delay",
+        "flight_status",
+        "flight_times",
     }
 )
 

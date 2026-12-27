@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Track a specific flight: enter a flight number, callsign or registration
   under Sky Monitoring and it takes over the display while it is in the
   air, wherever it is in the world
+- The tracked flight shows its departure and arrival times, time remaining
+  and delay, from 3 hours before departure until 30 minutes after landing.
+  Also available as plane details template fields
 
 ## [2.13.4]
 

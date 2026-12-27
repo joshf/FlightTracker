@@ -82,6 +82,16 @@ class Flight:
     # marker the way distance_to_home uses 0.
     bearing_from_home: float | None = None
 
+    # Departure/arrival times - only known for the tracked flight, and
+    # already formatted (see utilities.lookups.schedule).
+    etd: str = ""
+    eta: str = ""
+    time_left: str = ""
+    delay: str = ""
+    flight_status: str = ""
+    # The above as one line; the scene leads the details bar with it.
+    flight_times: str = ""
+
     # -- Identity -----------------------------------------------------------
 
     @property

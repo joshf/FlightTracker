@@ -400,14 +400,30 @@ class FlightScene:
     # ------------------------------------------------------------------
 
     def build_spans(self, cfg) -> Spans:
+        if cfg.details != 2:
+            flight = self.flights[self.flight_index]
+            if not flight.flight_times:
+                return self._standard_spans(cfg)
+
+            # The tracked flight leads with its departure/arrival times.
+            times = Span(TC(THEME_PLANE_TLM), fonts.small, flight.flight_times)
+            grounded = not flight.altitude and not flight.ground_speed
+            if cfg.details == 1 and grounded:
+                return [times]  # no telemetry to show, only zeros
+            rest = self._standard_spans(cfg)
+            if not any(span.text for span in rest):
+                return [times]
+            return [times, Span(TC(THEME_PLANE), fonts.small, " | "), *rest]
+        # Custom templates place the times themselves ({etd}, {eta}, ...).
+        return build_custom_spans(
+            cfg.details_custom_template,
+            self.flights[self.flight_index],
+            cfg,
+        )
+
+    def _standard_spans(self, cfg) -> Spans:
         if cfg.details == 1:
             return self.telemetry_spans(cfg)
-        if cfg.details == 2:
-            return build_custom_spans(
-                cfg.details_custom_template,
-                self.flights[self.flight_index],
-                cfg,
-            )
         return self.model_spans(cfg)
 
     def model_spans(self, cfg) -> Spans:

@@ -24,6 +24,27 @@ def format_number(value: int, separator: str) -> str:
     return str(value)
 
 
+def format_clock(timestamp, utc_offset, clock_24hr: bool) -> str:
+    """Format an epoch timestamp as a time of day: ``17:29`` / ``5:29 PM``.
+
+    *utc_offset* (seconds) picks the zone the clock is in; None means this
+    device's own.  Returns "" for None or unusable values.
+    """
+    if timestamp is None:
+        return ""
+    try:
+        zone = None
+        if utc_offset is not None:
+            zone = datetime.timezone(datetime.timedelta(seconds=utc_offset))
+        moment = datetime.datetime.fromtimestamp(timestamp, zone)
+    except (TypeError, ValueError, OSError, OverflowError):
+        return ""
+    if clock_24hr:
+        return moment.strftime("%H:%M")
+    suffix = "AM" if moment.hour < 12 else "PM"
+    return f"{moment.hour % 12 or 12}:{moment:%M} {suffix}"
+
+
 def format_timestamp(timestamp, clock_24hr: bool, seconds: bool = True) -> str:
     """Format an epoch timestamp as ``YYYY-MM-DD HH:MM[:SS]``.
 
